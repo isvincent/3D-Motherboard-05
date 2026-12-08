@@ -1,0 +1,2357 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="主機板 3D 原理實驗室：POST 除錯燈號、DDR5 通道組態、負載時脈與熱像儀、X-Ray 透視、三種資料流示範動畫與隨堂測驗。" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="format-detection" content="telephone=no" />
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="主機板原理實驗室" />
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="電腦主機板 3D 互動拆解與原理實驗室" />
+  <meta property="og:description" content="主機板 3D 原理實驗室：POST 除錯燈號、DDR5 通道組態、負載時脈與熱像儀、X-Ray 透視、三種資料流示範動畫與隨堂測驗。" />
+  <meta property="og:image" content="icons/icon-512.png" />
+  <!-- 連線預熱：加快 CDN 與字型載入 -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="dns-prefetch" href="https://cdn.tailwindcss.com" />
+  <title>電腦主機板 3D 互動拆解與原理實驗室</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <!-- GSAP 動畫引擎 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <!-- Tone.js 音效合成引擎 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <!-- 預先載入 Three.js 模組，縮短首次渲染時間 -->
+  <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/build/three.module.js" crossorigin />
+  <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js" crossorigin />
+
+  <style>
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+      background-color: #0b1120;
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      z-index: 1;
+    }
+
+    /* 玻璃擬態面板樣式 */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .glass-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      transition: all 0.2s ease;
+    }
+    .glass-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+    .glass-btn.active {
+      background: rgba(2, 132, 199, 0.85);
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+    }
+
+    /* 3D 空間互動熱點標籤 */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+    }
+    .hotspot-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      background: rgba(15, 23, 42, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #e2e8f0;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .hotspot-label:hover {
+      transform: translate(-50%, -115%) scale(1.06);
+      background: rgba(2, 132, 199, 0.95);
+      border-color: #7dd3fc;
+      color: #fff;
+      z-index: 20;
+    }
+    .hotspot-label.char-label {
+      border-color: rgba(251, 191, 36, 0.7);
+      background: rgba(30, 27, 75, 0.86);
+    }
+    .hotspot-label.char-label:hover {
+      background: rgba(217, 119, 6, 0.95);
+      border-color: #fde68a;
+    }
+    .hotspot-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 6px #38bdf8;
+    }
+    .char-label .hotspot-dot {
+      background: #fbbf24;
+      box-shadow: 0 0 6px #fbbf24;
+    }
+
+    /* 自訂捲軸 */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.3);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.8);
+    }
+
+    /* 滑桿美化 */
+    input[type="range"] {
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+  </style>
+  <link rel="stylesheet" href="css/enhance.css" />
+  <script src="js/pwa.js" data-install-before="#btn-quiz" defer></script>
+</head>
+<body>
+  <noscript><div class="noscript-msg">本互動教材需要啟用 JavaScript 與 WebGL 才能顯示 3D 場景。</div></noscript>
+  <div id="loading-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 transition-opacity duration-500">
+    <div class="w-14 h-14 border-4 border-sky-500/30 border-t-sky-400 rounded-full animate-spin mb-4"></div>
+    <h1 class="text-xl font-bold text-sky-300 tracking-wider">電腦主機板 3D 互動原理實驗室</h1>
+    <p class="text-sm text-slate-400 mt-2">正在載入 3D 引擎與主機板模型...</p>
+  </div>
+
+  <!-- 3D 渲染畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D 空間熱點標籤層 -->
+  <div id="labels-layer"></div>
+
+  <!-- 頂部導覽與快捷工具列 -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- 左側標題與全景按鈕 -->
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-2.5">
+        <span class="text-xl">🖥️</span>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-sky-300 leading-tight">電腦主機板 3D 互動原理實驗室</h1>
+          <p class="text-[11px] text-slate-400 hidden sm:block">ATX 硬體架構拆解・POST 除錯・匯流排訊號即時模擬</p>
+        </div>
+      </div>
+
+      <button id="btn-reset-cam" class="glass-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-sky-200 flex items-center gap-1.5 shadow-lg">
+        <span>🎥</span><span>回到全景</span>
+      </button>
+    </div>
+
+    <!-- 右側功能開關列 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-wrap">
+      <button id="btn-audio" aria-label="音效開關" class="glass-btn rounded-xl px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center gap-1" title="音效開關">
+        <span id="audio-icon">🔇</span><span class="hidden md:inline">音效</span>
+      </button>
+      <button id="btn-speech" class="glass-btn rounded-xl px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center gap-1" title="語音導覽開關">
+        <span id="speech-icon">🗣️</span><span class="hidden md:inline">語音</span>
+      </button>
+      <button id="btn-labels" class="glass-btn active rounded-xl px-2.5 py-2 text-xs font-medium text-slate-200 flex items-center gap-1" title="顯示/隱藏 3D 標籤">
+        <span>🏷️</span><span class="hidden md:inline">標籤</span>
+      </button>
+      <button id="btn-quiz" class="glass-btn rounded-xl px-2.5 py-2 text-xs font-semibold text-amber-300 border-amber-400/40 flex items-center gap-1">
+        <span>📝</span><span>隨堂測驗</span>
+      </button>
+      <button id="btn-toggle-panel" class="glass-btn active rounded-xl px-2.5 py-2 text-xs font-semibold text-sky-200 flex items-center gap-1">
+        <span>🎛️</span><span class="hidden sm:inline">實驗面板</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 操作提示列（可關閉） -->
+  <div id="hint-bar" class="fixed top-16 sm:top-20 left-3 z-20 glass-panel rounded-xl px-3 py-1.5 text-xs text-slate-300 flex items-center gap-2 max-w-[92vw]">
+    <span class="text-sky-400">💡 提示：</span>
+    <span class="hidden sm:inline">滑鼠左鍵拖曳旋轉、右鍵平移、滾輪縮放；點擊主機板零件或角色可近距離檢視與操作。</span>
+    <span class="sm:hidden">單指旋轉、雙指縮放；點擊零件或角色可檢視與操作。</span>
+    <button id="btn-close-hint" aria-label="關閉提示" class="text-slate-400 hover:text-white ml-1 px-1">✕</button>
+  </div>
+
+  <!-- 示範動畫步驟浮動條（播放時顯示） -->
+  <div id="demo-banner" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-2xl px-4 py-2.5 border-sky-400/50 max-w-[92vw] sm:max-w-xl w-full sm:w-auto">
+    <div class="flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <div>
+          <div id="demo-title" class="text-xs font-bold text-sky-300">流程示範中</div>
+          <div id="demo-desc" class="text-xs sm:text-sm text-white font-medium">正在初始化示範...</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="banner-pause" class="glass-btn rounded-lg px-2 py-1 text-xs">⏸</button>
+        <button id="banner-replay" class="glass-btn rounded-lg px-2 py-1 text-xs">↻</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 檢視資訊卡片（點擊物件或角色後彈出） -->
+  <aside id="info-card" class="hidden fixed bottom-4 left-3 z-20 glass-panel rounded-2xl p-4 w-[calc(100vw-24px)] sm:w-80 md:w-96 max-h-[55vh] overflow-y-auto custom-scroll border-sky-400/40">
+    <div class="flex items-start justify-between gap-2 mb-2">
+      <div>
+        <span id="info-badge" class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-1">硬體元件</span>
+        <h2 id="info-title" class="text-base sm:text-lg font-bold text-white leading-snug">元件名稱</h2>
+      </div>
+      <button id="btn-close-info" aria-label="關閉資訊卡" class="glass-btn rounded-lg w-7 h-7 flex items-center justify-center text-slate-300 hover:text-white shrink-0">✕</button>
+    </div>
+    <p id="info-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed mb-3"></p>
+    <div id="info-specs" class="bg-slate-900/70 rounded-xl p-2.5 mb-3 border border-slate-700/60 text-xs space-y-1 text-slate-300"></div>
+    <div id="info-actions" class="flex flex-wrap gap-2"></div>
+  </aside>
+
+  <!-- 右側可收合互動實驗控制面板（手機版為底部/右側抽屜） -->
+  <aside id="control-panel" class="fixed top-16 sm:top-20 right-3 bottom-3 z-20 glass-panel rounded-2xl w-[calc(100vw-24px)] sm:w-80 flex flex-col overflow-hidden transition-transform duration-300">
+    <div class="px-4 py-3 border-b border-slate-700/60 flex items-center justify-between bg-slate-900/50">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400">🧪</span>
+        <h2 class="text-sm font-bold text-white">硬體原理實驗控制台</h2>
+      </div>
+      <button id="btn-collapse-panel" aria-label="收合實驗面板" class="text-slate-400 hover:text-white text-sm px-1.5 py-0.5 rounded hover:bg-slate-700/50">✕</button>
+    </div>
+
+    <div class="p-3.5 overflow-y-auto custom-scroll space-y-4 flex-1 text-xs">
+      <!-- 1. 開機與 POST 除錯實驗 -->
+      <section class="bg-slate-900/55 rounded-xl p-3 border border-slate-700/50 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-sky-300 flex items-center gap-1.5"><span>⚡</span> 1. 開機與 POST 除錯</h3>
+          <span id="status-pill" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">系統運作中</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-power" class="glass-btn active rounded-lg py-2 font-semibold text-center">⏻ 關閉電源</button>
+          <button id="btn-repost" class="glass-btn rounded-lg py-2 font-semibold text-center">🔄 重跑 POST</button>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1.5">DDR5 記憶體插槽組態實驗：</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button data-ram="dual" class="ram-btn glass-btn active rounded-lg py-1.5 px-1 text-[11px] font-medium">雙通道<br><span class="text-[10px] opacity-80">A2+B2</span></button>
+            <button data-ram="single" class="ram-btn glass-btn rounded-lg py-1.5 px-1 text-[11px] font-medium">單通道<br><span class="text-[10px] opacity-80">僅 A2</span></button>
+            <button data-ram="none" class="ram-btn glass-btn rounded-lg py-1.5 px-1 text-[11px] font-medium text-rose-300">拔除測試<br><span class="text-[10px] opacity-80">DRAM異常</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 工作負載、時脈與熱像儀 -->
+      <section class="bg-slate-900/55 rounded-xl p-3 border border-slate-700/50 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-sky-300 flex items-center gap-1.5"><span>📈</span> 2. 負載時脈與熱像儀</h3>
+          <span id="ui-clock-val" class="font-mono font-bold text-amber-300">3.2 GHz</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1">
+          <button data-load="idle" class="load-btn glass-btn rounded-lg py-1.5 text-[11px]">待機</button>
+          <button data-load="office" class="load-btn glass-btn active rounded-lg py-1.5 text-[11px]">文書</button>
+          <button data-load="gaming" class="load-btn glass-btn rounded-lg py-1.5 text-[11px]">遊戲</button>
+          <button data-load="stress" class="load-btn glass-btn rounded-lg py-1.5 text-[11px] text-rose-300">壓測</button>
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>手動時脈調整</span>
+            <span id="ui-temp-val">CPU 46°C / 1450 RPM</span>
+          </div>
+          <input id="slider-clock" type="range" min="1.8" max="5.6" step="0.1" value="3.2" class="w-full" />
+        </div>
+        <button id="btn-thermal" class="glass-btn w-full rounded-lg py-2 font-semibold flex items-center justify-center gap-1.5">
+          <span>🔥</span><span>開啟熱像儀模式（觀察發熱分佈）</span>
+        </button>
+      </section>
+
+      <!-- 3. 立體拆解與透視 -->
+      <section class="bg-slate-900/55 rounded-xl p-3 border border-slate-700/50 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-sky-300 flex items-center gap-1.5"><span>🧩</span> 3. 立體拆解與透視</h3>
+          <span id="ui-explode-val" class="font-mono text-sky-300">0%</span>
+        </div>
+        <input id="slider-explode" type="range" min="0" max="100" step="1" value="0" class="w-full" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-explode-toggle" class="glass-btn rounded-lg py-1.5 font-semibold">💥 一鍵拆解</button>
+          <button id="btn-xray" class="glass-btn rounded-lg py-1.5 font-semibold">🩻 X-Ray 透視</button>
+        </div>
+      </section>
+
+      <!-- 4. 核心流程示範動畫 -->
+      <section class="bg-slate-900/55 rounded-xl p-3 border border-slate-700/50 space-y-2.5">
+        <h3 class="font-bold text-sky-300 flex items-center gap-1.5"><span>🎬</span> 4. 核心流程示範動畫</h3>
+        <select id="select-demo" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-sky-400">
+          <option value="post">1. 開機 POST 自檢流程 (PSU→BIOS→CPU→RAM→GPU)</option>
+          <option value="game">2. 遊戲載入與圖形運算 (M.2→CPU→RAM→GPU)</option>
+          <option value="io">3. 周邊輸入與南橋溝通 (USB→PCH→DMI→CPU)</option>
+        </select>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btn-demo-play" class="glass-btn rounded-lg py-1.5 font-semibold text-emerald-300">▶ 播放</button>
+          <button id="btn-demo-pause" class="glass-btn rounded-lg py-1.5 font-semibold text-amber-300">⏸ 暫停</button>
+          <button id="btn-demo-replay" class="glass-btn rounded-lg py-1.5 font-semibold text-sky-300">↻ 重播</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 隨堂互動測驗 Modal -->
+  <div id="quiz-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-2xl max-w-lg w-full p-5 border-sky-400/40 max-h-[88vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-amber-300">📝 主機板硬體隨堂測驗</h2>
+          <p class="text-xs text-slate-400">共 5 題，答題後可一鍵聚焦對應 3D 零件觀察</p>
+        </div>
+        <button id="btn-close-quiz" aria-label="關閉測驗" class="glass-btn rounded-lg w-8 h-8 flex items-center justify-center text-slate-300">✕</button>
+      </div>
+      <div id="quiz-content" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- 主程式模組 -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. 全域狀態與系統設定
+    // =========================================================================
+    const state = {
+      powerOn: true,
+      ramConfig: 'dual', // 'dual' | 'single' | 'none'
+      loadPreset: 'office',
+      clockGHz: 3.2,
+      vcore: 1.15,
+      cpuTemp: 46,
+      vrmTemp: 44,
+      fanRPM: 1450,
+      memBandwidth: 82.4,
+      totalPowerW: 118,
+      thermalMode: false,
+      xrayMode: false,
+      explodeRatio: 0,
+      audioEnabled: false,
+      speechEnabled: false,
+      labelsVisible: true,
+      postStage: 6, // 0..6 (6 = OS Ready, -1 = Error)
+      postError: false,
+      selectedId: null,
+      // 獨立拆裝狀態
+      partsOpen: {
+        cooler: false,
+        gpu: false,
+        m2Heatsink: false
+      },
+      // 示範動畫狀態
+      demo: {
+        playing: false,
+        paused: false,
+        scriptKey: 'post',
+        stepIndex: 0,
+        timer: 0,
+        stepDuration: 3.2
+      }
+    };
+
+    const telemetryHistory = Array(28).fill(46);
+
+    // =========================================================================
+    // 2. 音效引擎 (Tone.js) 與語音導覽 (Web Speech API)
+    // =========================================================================
+    let synth = null;
+    let fanNoise = null;
+    let fanFilter = null;
+    let fanGain = null;
+
+    async function initAudio() {
+      if (synth) return;
+      await Tone.start();
+      synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: 'triangle' },
+        envelope: { attack: 0.01, decay: 0.12, sustain: 0.08, release: 0.2 }
+      }).toDestination();
+      synth.volume.value = -10;
+
+      // 風扇微弱背景運轉聲
+      fanNoise = new Tone.Noise('pink').start();
+      fanFilter = new Tone.Filter(350, 'bandpass');
+      fanGain = new Tone.Gain(0.015).toDestination();
+      fanNoise.connect(fanFilter);
+      fanFilter.connect(fanGain);
+    }
+
+    function playTone(type) {
+      if (!state.audioEnabled || !synth) return;
+      try {
+        const now = Tone.now();
+        if (type === 'click') {
+          synth.triggerAttackRelease('C6', '32n', now);
+        } else if (type === 'beep-ok') {
+          synth.triggerAttackRelease('A5', '16n', now);
+        } else if (type === 'beep-err') {
+          synth.triggerAttackRelease('E4', '8n', now);
+          synth.triggerAttackRelease('E4', '8n', now + 0.22);
+          synth.triggerAttackRelease('E4', '8n', now + 0.44);
+        } else if (type === 'power-on') {
+          synth.triggerAttackRelease(['C4', 'G4', 'C5'], '8n', now);
+        } else if (type === 'power-off') {
+          synth.triggerAttackRelease(['G4', 'C4'], '8n', now);
+        } else if (type === 'pulse') {
+          synth.triggerAttackRelease('E6', '64n', now);
+        }
+      } catch (e) {}
+    }
+
+    function speakText(text) {
+      if (!state.speechEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'zh-TW';
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    }
+
+    // =========================================================================
+    // 3. Three.js 場景、攝影機、光源與控制器初始化
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x131d31);
+    scene.fog = new THREE.FogExp2(0x131d31, 0.014);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
+    const defaultCamPos = new THREE.Vector3(0, 12.5, 16.5);
+    const defaultTarget = new THREE.Vector3(0, 1.2, -0.5);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(defaultTarget);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 3.5;
+    controls.maxDistance = 32;
+    controls.update();
+
+    // 明亮且具層次的實驗室光源
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 1.15);
+    scene.add(hemiLight);
+
+    const mainDirLight = new THREE.DirectionalLight(0xffffff, 1.65);
+    mainDirLight.position.set(8, 18, 10);
+    mainDirLight.castShadow = true;
+    mainDirLight.shadow.mapSize.set(2048, 2048);
+    mainDirLight.shadow.camera.near = 2;
+    mainDirLight.shadow.camera.far = 45;
+    const d = 14;
+    mainDirLight.shadow.camera.left = -d;
+    mainDirLight.shadow.camera.right = d;
+    mainDirLight.shadow.camera.top = d;
+    mainDirLight.shadow.camera.bottom = -d;
+    mainDirLight.shadow.bias = -0.0005;
+    scene.add(mainDirLight);
+
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
+    fillLight.position.set(-12, 8, -8);
+    scene.add(fillLight);
+
+    const overheadLight = new THREE.PointLight(0xe0f2fe, 1.2, 26);
+    overheadLight.position.set(0, 9.5, 0);
+    scene.add(overheadLight);
+
+    // =========================================================================
+    // 4. 互動元件資料庫與材質管理
+    // =========================================================================
+    const interactiveObjects = []; // 存放供 Raycaster 偵測的根群組
+    const partRegistry = {};       // id -> { group, data, camPos, camTarget, labelPos, basePos, explodeOffset }
+    const xrayMaterials = [];      // 支援 X-Ray 半透明切換的材質
+    const thermalMaterials = [];   // 支援熱像儀模式變色的材質 { mat, origColor, origEmissive, heatWeight }
+    const fanMeshes = [];          // 旋轉風扇葉片群組
+
+    function registerMaterial(mat, { xray = true, heatWeight = 0 } = {}) {
+      if (xray) xrayMaterials.push({ mat, origTransparent: mat.transparent, origOpacity: mat.opacity });
+      if (heatWeight > 0) {
+        thermalMaterials.push({
+          mat,
+          origColor: mat.color.clone(),
+          origEmissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
+          heatWeight
+        });
+      }
+      return mat;
+    }
+
+    // =========================================================================
+    // 5. 建立實驗室環境、ESD 防靜電墊與 PSU 電源供應器
+    // =========================================================================
+    function buildLabEnvironment() {
+      const envGroup = new THREE.Group();
+
+      // 實驗室地板與背景牆面
+      const floorGeo = new THREE.PlaneGeometry(70, 70);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.1 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -4.2;
+      floor.receiveShadow = true;
+      envGroup.add(floor);
+
+      const wallGeo = new THREE.PlaneGeometry(50, 22);
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x17253d, roughness: 0.9 });
+      const backWall = new THREE.Mesh(wallGeo, wallMat);
+      backWall.position.set(0, 6.5, -10.5);
+      envGroup.add(backWall);
+
+      // 工業風金屬實驗桌
+      const tableTop = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 0.5, 13),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+      );
+      tableTop.position.set(0, -0.35, 0);
+      tableTop.receiveShadow = true;
+      tableTop.castShadow = true;
+      envGroup.add(tableTop);
+
+      // 桌腳
+      const legGeo = new THREE.BoxGeometry(0.45, 3.8, 0.45);
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.4 });
+      [[-10, -2.4, -5.8], [10, -2.4, -5.8], [-10, -2.4, 5.8], [10, -2.4, 5.8]].forEach(([x, y, z]) => {
+        const leg = new THREE.Mesh(legGeo, legMat);
+        leg.position.set(x, y, z);
+        envGroup.add(leg);
+      });
+
+      // 防靜電 ESD 工作墊 (CanvasTexture)
+      const esdCanvas = document.createElement('canvas');
+      esdCanvas.width = 1024;
+      esdCanvas.height = 640;
+      const ectx = esdCanvas.getContext('2d');
+      ectx.fillStyle = '#1e3a5f';
+      ectx.fillRect(0, 0, 1024, 640);
+      ectx.strokeStyle = 'rgba(125, 211, 252, 0.16)';
+      ectx.lineWidth = 2;
+      for (let x = 0; x <= 1024; x += 32) {
+        ectx.beginPath(); ectx.moveTo(x, 0); ectx.lineTo(x, 640); ectx.stroke();
+      }
+      for (let y = 0; y <= 640; y += 32) {
+        ectx.beginPath(); ectx.moveTo(0, y); ectx.lineTo(1024, y); ectx.stroke();
+      }
+      ectx.strokeStyle = '#38bdf8';
+      ectx.lineWidth = 4;
+      ectx.strokeRect(18, 18, 988, 604);
+      ectx.fillStyle = 'rgba(186, 230, 253, 0.7)';
+      ectx.font = 'bold 22px sans-serif';
+      ectx.fillText('ESD SAFE WORKSTATION // ATX ARCHITECTURE LAB', 36, 595);
+
+      const esdTex = new THREE.CanvasTexture(esdCanvas);
+      const esdMat = new THREE.MeshStandardMaterial({ map: esdTex, roughness: 0.75, metalness: 0.05 });
+      const esdPad = new THREE.Mesh(new THREE.BoxGeometry(17.5, 0.08, 10.5), esdMat);
+      esdPad.position.set(0, -0.06, 0.2);
+      esdPad.receiveShadow = true;
+      envGroup.add(esdPad);
+
+      // 上方柔光照明燈架
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.3 });
+      const barTop = new THREE.Mesh(new THREE.BoxGeometry(16, 0.25, 0.3), frameMat);
+      barTop.position.set(0, 9.8, -1.5);
+      envGroup.add(barTop);
+      const lightTube = new THREE.Mesh(
+        new THREE.BoxGeometry(13, 0.12, 0.5),
+        new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+      );
+      lightTube.position.set(0, 9.65, -1.5);
+      envGroup.add(lightTube);
+
+      scene.add(envGroup);
+    }
+
+    // =========================================================================
+    // 6. 建立 3 座即時更新 CanvasTexture 3D 監控顯示器
+    // =========================================================================
+    const monitors = { left: null, mid: null, right: null };
+
+    function createMonitor(x, z, rotY, title) {
+      const group = new THREE.Group();
+      group.position.set(x, 3.2, z);
+      group.rotation.y = rotY;
+
+      // 支架
+      const stand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.22, 3.2, 12),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
+      );
+      stand.position.y = -1.7;
+      group.add(stand);
+
+      // 外框
+      const bezel = new THREE.Mesh(
+        new THREE.BoxGeometry(5.1, 3.1, 0.18),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.5, roughness: 0.4 })
+      );
+      bezel.castShadow = true;
+      group.add(bezel);
+
+      // 動態 CanvasTexture
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 310;
+      const ctx = canvas.getContext('2d');
+      const texture = new THREE.CanvasTexture(canvas);
+      const screenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.85, 2.85),
+        new THREE.MeshBasicMaterial({ map: texture })
+      );
+      screenMesh.position.z = 0.1;
+      group.add(screenMesh);
+
+      scene.add(group);
+      return { canvas, ctx, texture, title };
+    }
+
+    function buildMonitors() {
+      monitors.left = createMonitor(-5.6, -5.2, 0.22, 'POST');
+      monitors.mid = createMonitor(0, -5.8, 0, 'TELEMETRY');
+      monitors.right = createMonitor(5.6, -5.2, -0.22, 'SCOPE');
+    }
+
+    let scopePhase = 0;
+    function updateMonitorsCanvas() {
+      // 1. 左螢幕：POST 開機自檢與 Debug 看板
+      if (monitors.left) {
+        const { ctx, texture } = monitors.left;
+        ctx.fillStyle = '#09111f';
+        ctx.fillRect(0, 0, 512, 310);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(8, 8, 496, 294);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('POST 開機自檢與 DEBUG 看板', 24, 38);
+
+        if (!state.powerOn) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = 'bold 28px sans-serif';
+          ctx.fillText('SYSTEM POWER OFF', 115, 165);
+        } else {
+          const stages = ['Power Good', 'UEFI/BIOS', 'CPU Init', 'DRAM Check', 'VGA Init', 'BOOT M.2', 'OS Ready'];
+          stages.forEach((st, idx) => {
+            const y = 72 + idx * 32;
+            const done = idx <= state.postStage;
+            const isErr = state.postError && idx === 3;
+            ctx.fillStyle = isErr ? '#f43f5e' : (done ? '#34d399' : '#475569');
+            ctx.beginPath();
+            ctx.arc(36, y - 6, 7, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = isErr ? '#fda4af' : (done ? '#f8fafc' : '#64748b');
+            ctx.font = 'bold 16px sans-serif';
+            ctx.fillText(st, 56, y);
+
+            ctx.fillStyle = isErr ? '#f43f5e' : (done ? '#10b981' : '#334155');
+            ctx.font = '14px monospace';
+            ctx.fillText(isErr ? '[FAIL: NO RAM]' : (done ? '[PASS]' : '[WAIT]'), 200, y);
+          });
+
+          // Debug LED 狀態顯示
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 15px sans-serif';
+          ctx.fillText('DEBUG LEDs', 365, 76);
+          const leds = [
+            { name: 'CPU', err: false, ok: state.postStage >= 2 },
+            { name: 'DRAM', err: state.postError, ok: !state.postError && state.postStage >= 3 },
+            { name: 'VGA', err: false, ok: !state.postError && state.postStage >= 4 },
+            { name: 'BOOT', err: false, ok: !state.postError && state.postStage >= 5 }
+          ];
+          leds.forEach((l, i) => {
+            const ly = 108 + i * 42;
+            ctx.fillStyle = l.err ? '#ef4444' : (l.ok ? '#22c55e' : '#334155');
+            ctx.beginPath();
+            ctx.arc(385, ly, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = 'bold 16px monospace';
+            ctx.fillText(l.name, 408, ly + 6);
+          });
+        }
+        texture.needsUpdate = true;
+      }
+
+      // 2. 中螢幕：系統即時遙測儀表板
+      if (monitors.mid) {
+        const { ctx, texture } = monitors.mid;
+        ctx.fillStyle = '#09111f';
+        ctx.fillRect(0, 0, 512, 310);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(8, 8, 496, 294);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('系統即時遙測儀表板 (TELEMETRY)', 24, 38);
+
+        if (!state.powerOn) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = 'bold 26px sans-serif';
+          ctx.fillText('NO SIGNAL - STANDBY', 105, 165);
+        } else {
+          const metrics = [
+            ['CPU 時脈', `${state.clockGHz.toFixed(1)} GHz`, '#fbbf24'],
+            ['核心電壓', `${state.vcore.toFixed(2)} V`, '#38bdf8'],
+            ['CPU / VRM 溫度', `${Math.round(state.cpuTemp)}°C / ${Math.round(state.vrmTemp)}°C`, state.cpuTemp > 75 ? '#f43f5e' : '#34d399'],
+            ['風扇轉速', `${Math.round(state.fanRPM)} RPM`, '#a78bfa'],
+            ['記憶體頻寬', state.ramConfig === 'none' ? '0 GB/s (ERR)' : `${state.memBandwidth.toFixed(1)} GB/s`, '#2dd4bf'],
+            ['平台總功耗', `${Math.round(state.totalPowerW)} W`, '#fb923c']
+          ];
+          metrics.forEach(([k, v, c], idx) => {
+            const col = idx % 2;
+            const row = Math.floor(idx / 2);
+            const x = 24 + col * 242;
+            const y = 62 + row * 48;
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x, y, 226, 40);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '13px sans-serif';
+            ctx.fillText(k, x + 10, y + 16);
+            ctx.fillStyle = c;
+            ctx.font = 'bold 17px monospace';
+            ctx.fillText(v, x + 10, y + 35);
+          });
+
+          // 溫度即時折線圖
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(24, 214, 464, 74);
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(24, 214, 464, 74);
+
+          ctx.strokeStyle = state.cpuTemp > 75 ? '#f43f5e' : '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          telemetryHistory.forEach((val, idx) => {
+            const gx = 28 + (idx / (telemetryHistory.length - 1)) * 456;
+            const gy = 284 - ((Math.min(100, Math.max(25, val)) - 25) / 75) * 64;
+            if (idx === 0) ctx.moveTo(gx, gy);
+            else ctx.lineTo(gx, gy);
+          });
+          ctx.stroke();
+        }
+        texture.needsUpdate = true;
+      }
+
+      // 3. 右螢幕：VRM 供電與時脈示波器
+      if (monitors.right) {
+        const { ctx, texture } = monitors.right;
+        ctx.fillStyle = '#071318';
+        ctx.fillRect(0, 0, 512, 310);
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(8, 8, 496, 294);
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('VRM 降壓與時脈示波器 (OSC)', 24, 38);
+
+        // 格線
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.16)';
+        ctx.lineWidth = 1;
+        for (let x = 24; x <= 488; x += 32) { ctx.beginPath(); ctx.moveTo(x, 54); ctx.lineTo(x, 286); ctx.stroke(); }
+        for (let y = 54; y <= 286; y += 32) { ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(488, y); ctx.stroke(); }
+
+        if (state.powerOn) {
+          scopePhase += 0.25 * (state.clockGHz / 3.0);
+          // 通道 1: 時脈方波
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          const freq = 0.04 + (state.clockGHz - 1.8) * 0.025;
+          for (let x = 24; x <= 488; x += 4) {
+            const s = Math.sin(x * freq + scopePhase) >= 0 ? -24 : 24;
+            const y = 115 + s;
+            if (x === 24) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = '13px monospace';
+          ctx.fillText(`CH1 CLK: ${state.clockGHz.toFixed(1)} GHz`, 30, 74);
+
+          // 通道 2: VRM 12V -> Vcore 降壓漣波
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          const ripple = 5 + (state.totalPowerW / 280) * 16;
+          for (let x = 24; x <= 488; x += 4) {
+            const y = 225 + Math.sin(x * 0.09 - scopePhase * 1.3) * ripple;
+            if (x === 24) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillText(`CH2 VRM: 12.0V -> ${state.vcore.toFixed(2)}V`, 30, 185);
+        } else {
+          ctx.strokeStyle = '#334155';
+          ctx.beginPath(); ctx.moveTo(24, 170); ctx.lineTo(488, 170); ctx.stroke();
+        }
+        texture.needsUpdate = true;
+      }
+    }
+
+    // =========================================================================
+    // 7. 建立中央精細 ATX 電腦主機板 3D 模型與所有互動零件
+    // =========================================================================
+    const moboRoot = new THREE.Group();
+    moboRoot.position.set(0, 0.35, 0.5);
+    scene.add(moboRoot);
+
+    let debugLedMeshes = {};
+    let ramStickA2, ramStickB2;
+    let psuSwitchMesh;
+    let coolerGroup, cpuDieMesh, gpuGroup, m2HeatsinkMesh;
+
+    function createPCBTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      // 深藍黑霧面 PCB 基板
+      ctx.fillStyle = '#111c2d';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      // 印刷銅箔走線
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 26; i++) {
+        ctx.beginPath();
+        ctx.moveTo(420, 260 + i * 7);
+        ctx.lineTo(660, 260 + i * 7);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+      for (let i = 0; i < 14; i++) {
+        ctx.beginPath();
+        ctx.moveTo(180 + i * 16, 160);
+        ctx.lineTo(180 + i * 16, 360);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.25)';
+      for (let i = 0; i < 16; i++) {
+        ctx.beginPath();
+        ctx.moveTo(320 + i * 10, 420);
+        ctx.lineTo(320 + i * 10, 640);
+        ctx.stroke();
+      }
+
+      // 絲印文字與標號
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 28px monospace';
+      ctx.fillText('ATX-PRO Z890 LAB EDITION', 60, 965);
+      ctx.font = 'bold 18px monospace';
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillText('LGA1851 CPU SOCKET', 310, 225);
+      ctx.fillText('DDR5 A1 A2 B1 B2', 660, 150);
+      ctx.fillText('PCIe 5.0 x16', 180, 610);
+      ctx.fillText('M.2_1 NVMe', 260, 520);
+      ctx.fillText('PCH CHIPSET', 680, 720);
+      ctx.fillText('24-PIN ATX', 865, 420);
+      ctx.fillText('DEBUG LED', 830, 195);
+
+      return new THREE.CanvasTexture(c);
+    }
+
+    function registerInteractive(id, group, config) {
+      group.userData.interactiveId = id;
+      group.traverse(child => {
+        if (child.isMesh) {
+          child.userData.interactiveId = id;
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      interactiveObjects.push(group);
+      partRegistry[id] = {
+        id,
+        group,
+        basePos: group.position.clone(),
+        explodeOffset: config.explodeOffset || new THREE.Vector3(0, 0, 0),
+        camPos: config.camPos,
+        camTarget: config.camTarget,
+        labelOffset: config.labelOffset || new THREE.Vector3(0, 1.2, 0),
+        isChar: !!config.isChar,
+        data: config.data
+      };
+    }
+
+    function buildMotherboard() {
+      // 開放式銅柱測試架
+      const standoffMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+      [[-4.2, -0.2, -3.6], [4.2, -0.2, -3.6], [-4.2, -0.2, 3.6], [4.2, -0.2, 3.6]].forEach(([x, y, z]) => {
+        const s = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.4, 12), standoffMat);
+        s.position.set(x, y, z);
+        moboRoot.add(s);
+      });
+
+      // 主機板 PCB 基板 (9.2 x 0.18 x 7.8)
+      const pcbMat = registerMaterial(new THREE.MeshStandardMaterial({
+        map: createPCBTexture(),
+        roughness: 0.55,
+        metalness: 0.15
+      }), { xray: true, heatWeight: 0.2 });
+      const pcb = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.18, 7.8), pcbMat);
+      pcb.receiveShadow = true;
+      moboRoot.add(pcb);
+
+      // ---------------------------------------------------------
+      // 1. CPU 與 LGA 腳座 + 塔式散熱器
+      // ---------------------------------------------------------
+      const cpuGroup = new THREE.Group();
+      cpuGroup.position.set(-0.6, 0.1, -1.0);
+      moboRoot.add(cpuGroup);
+
+      // LGA 金屬底座
+      const lgaBase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 0.14, 1.7),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.3 })
+      );
+      cpuGroup.add(lgaBase);
+
+      // CPU 核心 Die（拆解後可見）
+      cpuDieMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.08, 0.85),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.9, roughness: 0.1 }), { heatWeight: 1.0 })
+      );
+      cpuDieMesh.position.y = 0.12;
+      cpuGroup.add(cpuDieMesh);
+
+      // CPU 頂蓋 IHS
+      const cpuIhs = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 0.16, 1.3),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 }), { heatWeight: 0.95 })
+      );
+      cpuIhs.position.y = 0.16;
+      cpuGroup.add(cpuIhs);
+
+      // 塔式散熱器子群組
+      coolerGroup = new THREE.Group();
+      coolerGroup.position.set(0, 0.28, 0);
+      cpuGroup.add(coolerGroup);
+
+      // 4 根銅質熱導管
+      const copperMat = registerMaterial(new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 }), { heatWeight: 0.75 });
+      [-0.45, -0.15, 0.15, 0.45].forEach(ox => {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 10), copperMat);
+        pipe.position.set(ox, 1.1, 0);
+        coolerGroup.add(pipe);
+      });
+
+      // 多層鋁鰭片
+      const finMat = registerMaterial(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.3 }), { heatWeight: 0.65 });
+      for (let i = 0; i < 11; i++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.04, 1.35), finMat);
+        fin.position.y = 0.55 + i * 0.16;
+        coolerGroup.add(fin);
+      }
+
+      // RGB PWM 風扇外框與旋轉葉片
+      const fanFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 1.6, 1.5),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+      );
+      fanFrame.position.set(0.95, 1.3, 0);
+      coolerGroup.add(fanFrame);
+
+      const cpuFanBlades = new THREE.Group();
+      cpuFanBlades.position.set(1.08, 1.3, 0);
+      const bladeMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6 });
+      for (let i = 0; i < 7; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.58, 0.14), bladeMat);
+        b.rotation.x = (i / 7) * Math.PI * 2;
+        b.position.y = Math.cos(b.rotation.x) * 0.28;
+        b.position.z = Math.sin(b.rotation.x) * 0.28;
+        cpuFanBlades.add(b);
+      }
+      coolerGroup.add(cpuFanBlades);
+      fanMeshes.push({ mesh: cpuFanBlades, axis: 'x' });
+
+      registerInteractive('cpu', cpuGroup, {
+        explodeOffset: new THREE.Vector3(0, 2.6, 0),
+        camPos: new THREE.Vector3(-0.6, 5.2, 4.2),
+        camTarget: new THREE.Vector3(-0.6, 1.6, -0.5),
+        labelOffset: new THREE.Vector3(0, 2.7, 0),
+        data: {
+          name: 'CPU 中央處理器與塔式散熱器',
+          badge: '運算核心',
+          desc: '電腦的大腦，負責執行作業系統與應用程式指令。上方裝配銅質熱導管與鋁鰭片塔式散熱器，透過 PWM 風扇依溫度動態調節轉速。',
+          specs: ['插槽規格：LGA 1851 金屬扣具', '散熱結構：4 熱導管 + 120mm RGB PWM 風扇', '直連通道：DDR5 記憶體控制器 + PCIe 5.0'],
+          actions: [{ label: '🔧 拆裝塔式散熱器', fn: () => toggleCooler() }]
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 2. VRM 供電模組
+      // ---------------------------------------------------------
+      const vrmGroup = new THREE.Group();
+      vrmGroup.position.set(-2.35, 0.1, -1.0);
+      moboRoot.add(vrmGroup);
+
+      const vrmHeatsink = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, 0.75, 3.0),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.3 }), { heatWeight: 0.9 })
+      );
+      vrmHeatsink.position.set(-0.35, 0.4, 0);
+      vrmGroup.add(vrmHeatsink);
+
+      // 電感與固態電容陣列
+      const chokeMat = registerMaterial(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.4 }), { heatWeight: 0.85 });
+      const capMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
+      for (let i = 0; i < 6; i++) {
+        const z = -1.25 + i * 0.5;
+        const choke = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.32), chokeMat);
+        choke.position.set(0.32, 0.16, z);
+        vrmGroup.add(choke);
+
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 10), capMat);
+        cap.position.set(0.66, 0.18, z);
+        vrmGroup.add(cap);
+      }
+
+      registerInteractive('vrm', vrmGroup, {
+        explodeOffset: new THREE.Vector3(-1.4, 1.4, 0),
+        camPos: new THREE.Vector3(-5.2, 4.4, 2.2),
+        camTarget: new THREE.Vector3(-2.35, 0.8, -0.5),
+        labelOffset: new THREE.Vector3(-0.2, 1.2, 0),
+        data: {
+          name: 'VRM 多相供電模組',
+          badge: '電源轉換',
+          desc: '電壓調節模組（Voltage Regulator Module），透過電感、MOSFET 與固態電容，將電源供應器的 12V 電壓精準降壓為 CPU 所需的 1.0V～1.4V 核心電壓。',
+          specs: ['供電相數：16+2 相數位供電', '保護機制：鋁擠散熱片降低高負載溫升', '實驗建議：開啟「🔥 熱像儀」並切換至壓測觀察溫度變化'],
+          actions: [{ label: '🔥 切換熱像儀觀察', fn: () => toggleThermalMode() }]
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 3. DDR5 記憶體插槽與模組 (4 槽 A1/A2/B1/B2)
+      // ---------------------------------------------------------
+      const ramGroup = new THREE.Group();
+      ramGroup.position.set(2.05, 0.1, -1.0);
+      moboRoot.add(ramGroup);
+
+      const slotMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+      const slotX = [-0.6, -0.2, 0.2, 0.6]; // A1, A2, B1, B2
+      slotX.forEach(sx => {
+        const slot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 3.2), slotMat);
+        slot.position.set(sx, 0.12, 0);
+        ramGroup.add(slot);
+      });
+
+      function createRamStick(x) {
+        const stick = new THREE.Group();
+        stick.position.set(x, 0.72, 0);
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 1.0, 3.1),
+          registerMaterial(new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 }), { heatWeight: 0.45 })
+        );
+        stick.add(body);
+        const rgb = new THREE.Mesh(
+          new THREE.BoxGeometry(0.15, 0.14, 3.06),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9 })
+        );
+        rgb.position.y = 0.55;
+        stick.add(rgb);
+        return stick;
+      }
+
+      ramStickA2 = createRamStick(-0.2);
+      ramStickB2 = createRamStick(0.6);
+      ramGroup.add(ramStickA2);
+      ramGroup.add(ramStickB2);
+
+      registerInteractive('ram', ramGroup, {
+        explodeOffset: new THREE.Vector3(1.2, 2.2, 0),
+        camPos: new THREE.Vector3(5.2, 4.6, 2.5),
+        camTarget: new THREE.Vector3(2.05, 1.0, -0.5),
+        labelOffset: new THREE.Vector3(0.2, 1.6, 0),
+        data: {
+          name: 'DDR5 記憶體與雙通道插槽',
+          badge: '主記憶體',
+          desc: '暫存 CPU 正在處理的作業系統與應用程式資料。安裝 2 支記憶體時建議優先插在 A2 與 B2 插槽以啟用「雙通道模式」，讓記憶體頻寬翻倍。',
+          specs: ['插槽配置：4x DIMM (A1 / A2 / B1 / B2)', '規格：DDR5-6000 雙通道架構', '除錯提示：若未安裝記憶體，DRAM Debug LED 會亮紅燈'],
+          actions: [
+            { label: '雙通道 (A2+B2)', fn: () => setRamConfig('dual') },
+            { label: '單通道 (僅 A2)', fn: () => setRamConfig('single') },
+            { label: '拔除測試 (異常)', fn: () => setRamConfig('none') }
+          ]
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 4. M.2 NVMe 固態硬碟與快拆散熱片
+      // ---------------------------------------------------------
+      const m2Group = new THREE.Group();
+      m2Group.position.set(-0.6, 0.12, 0.78);
+      moboRoot.add(m2Group);
+
+      // M.2 PCB + 主控晶片 + NAND 顆粒
+      const m2Pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.06, 0.65),
+        new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.5 })
+      );
+      m2Group.add(m2Pcb);
+      const m2Ctrl = new THREE.Mesh(
+        new THREE.BoxGeometry(0.35, 0.08, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8 })
+      );
+      m2Ctrl.position.set(-0.6, 0.05, 0);
+      m2Group.add(m2Ctrl);
+      [-0.05, 0.55].forEach(nx => {
+        const nand = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45, 0.07, 0.45),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+        );
+        nand.position.set(nx, 0.05, 0);
+        m2Group.add(nand);
+      });
+
+      // 快拆散熱片
+      m2HeatsinkMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(2.35, 0.16, 0.78),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.25 }), { heatWeight: 0.55 })
+      );
+      m2HeatsinkMesh.position.set(0, 0.16, 0);
+      m2Group.add(m2HeatsinkMesh);
+
+      registerInteractive('m2', m2Group, {
+        explodeOffset: new THREE.Vector3(0, 1.5, 0.5),
+        camPos: new THREE.Vector3(-0.6, 3.6, 3.6),
+        camTarget: new THREE.Vector3(-0.6, 0.5, 1.2),
+        labelOffset: new THREE.Vector3(0, 0.8, 0),
+        data: {
+          name: 'M.2 NVMe 固態硬碟與快拆散熱片',
+          badge: '高速儲存',
+          desc: '透過直連 CPU 的 PCIe x4 通道傳輸資料，負責儲存作業系統、遊戲與檔案。掀開上方鋁製散熱片即可觀察主控晶片與 NAND Flash 快閃記憶體顆粒。',
+          specs: ['介面：M.2 2280 PCIe 5.0 x4 NVMe', '讀寫速度：最高可達 12,000 MB/s', '互動操作：可掀開散熱片檢視內部晶片'],
+          actions: [{ label: '🔼 掀開 / 蓋回散熱片', fn: () => toggleM2Heatsink() }]
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 5. PCIe x16 插槽與獨立顯示卡 (GPU)
+      // ---------------------------------------------------------
+      const pcieRoot = new THREE.Group();
+      pcieRoot.position.set(-1.0, 0.12, 1.95);
+      moboRoot.add(pcieRoot);
+
+      // 金屬強化 PCIe x16 插槽
+      const pcieSlot = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.24, 0.32),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 })
+      );
+      pcieSlot.position.y = 0.1;
+      pcieRoot.add(pcieSlot);
+
+      // 顯示卡本體
+      gpuGroup = new THREE.Group();
+      gpuGroup.position.set(0.3, 1.1, 0);
+      pcieRoot.add(gpuGroup);
+
+      // 金手指
+      const goldFinger = new THREE.Mesh(
+        new THREE.BoxGeometry(2.8, 0.24, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.2 })
+      );
+      goldFinger.position.set(-0.3, -0.82, 0);
+      gpuGroup.add(goldFinger);
+
+      // 顯卡外殼與背板
+      const gpuBody = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 1.45, 0.72),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.35 }), { heatWeight: 0.85 })
+      );
+      gpuGroup.add(gpuBody);
+
+      // 顯卡 RGB 燈條
+      const gpuRgb = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 0.1, 0.74),
+        new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x9333ea, emissiveIntensity: 0.9 })
+      );
+      gpuRgb.position.y = 0.65;
+      gpuGroup.add(gpuRgb);
+
+      // 雙散熱風扇
+      [-1.1, 1.1].forEach(fx => {
+        const fGroup = new THREE.Group();
+        fGroup.position.set(fx, 0, 0.38);
+        const fMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5 });
+        for (let i = 0; i < 6; i++) {
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.04), fMat);
+          bl.rotation.z = (i / 6) * Math.PI * 2;
+          bl.position.x = Math.cos(bl.rotation.z) * 0.24;
+          bl.position.y = Math.sin(bl.rotation.z) * 0.24;
+          fGroup.add(bl);
+        }
+        gpuGroup.add(fGroup);
+        fanMeshes.push({ mesh: fGroup, axis: 'z' });
+      });
+
+      registerInteractive('gpu', pcieRoot, {
+        explodeOffset: new THREE.Vector3(0, 2.4, 1.4),
+        camPos: new THREE.Vector3(-0.5, 4.4, 6.8),
+        camTarget: new THREE.Vector3(-0.7, 1.4, 2.4),
+        labelOffset: new THREE.Vector3(0.3, 2.2, 0),
+        data: {
+          name: 'PCIe x16 插槽與獨立顯示卡 (GPU)',
+          badge: '圖形運算',
+          desc: '透過金屬強化 PCIe 5.0 x16 插槽直連 CPU，提供超高頻寬以進行 3D 遊戲渲染、影片剪輯與 AI 平行運算。雙風扇會隨系統負載自動加速。',
+          specs: ['介面頻寬：PCIe 5.0 x16 雙向 128 GB/s', '散熱系統：雙軸向風扇 + 金屬強化背板', '互動操作：可垂直拆解觀察底部金手指'],
+          actions: [{ label: '🔧 拆裝獨立顯示卡', fn: () => toggleGpu() }]
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 6. 晶片組 (Chipset / PCH)
+      // ---------------------------------------------------------
+      const pchGroup = new THREE.Group();
+      pchGroup.position.set(2.55, 0.14, 1.95);
+      moboRoot.add(pchGroup);
+
+      const pchMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.36, 1.75),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 }), { heatWeight: 0.6 })
+      );
+      pchMesh.position.y = 0.16;
+      pchGroup.add(pchMesh);
+
+      registerInteractive('pch', pchGroup, {
+        explodeOffset: new THREE.Vector3(1.0, 1.2, 0.8),
+        camPos: new THREE.Vector3(5.2, 3.8, 5.2),
+        camTarget: new THREE.Vector3(2.55, 0.6, 2.4),
+        labelOffset: new THREE.Vector3(0, 0.9, 0),
+        data: {
+          name: '晶片組 (Chipset / PCH)',
+          badge: 'I/O 樞紐',
+          desc: '又稱「南橋」或平台控制中心（PCH），透過 DMI 高速匯流排與 CPU 溝通，負責管理 USB、SATA、有線網路、音效與擴充插槽等周邊裝置。',
+          specs: ['內部連線：DMI 4.0 x8 直連 CPU', '管理周邊：USB 3.2 / SATA / 2.5G LAN / Audio']
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 7. BIOS / CMOS 電池與 Debug LED 區
+      // ---------------------------------------------------------
+      const biosGroup = new THREE.Group();
+      biosGroup.position.set(3.55, 0.12, -2.25);
+      moboRoot.add(biosGroup);
+
+      // CMOS CR2032 銀色電池
+      const cmos = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.12, 20),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 })
+      );
+      cmos.position.set(0, 0.08, 0.65);
+      biosGroup.add(cmos);
+
+      // BIOS 晶片
+      const biosChip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.1, 0.42),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
+      );
+      biosChip.position.set(-0.4, 0.06, -0.15);
+      biosGroup.add(biosChip);
+
+      // 4 顆實體發光 Debug LED (CPU / DRAM / VGA / BOOT)
+      ['CPU', 'DRAM', 'VGA', 'BOOT'].forEach((key, idx) => {
+        const ledMat = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          emissive: 0x000000,
+          emissiveIntensity: 1.5
+        });
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), ledMat);
+        led.position.set(0.35, 0.12, -0.45 + idx * 0.25);
+        biosGroup.add(led);
+        debugLedMeshes[key] = ledMat;
+      });
+
+      registerInteractive('bios', biosGroup, {
+        explodeOffset: new THREE.Vector3(1.2, 1.0, -0.6),
+        camPos: new THREE.Vector3(6.2, 3.6, -0.5),
+        camTarget: new THREE.Vector3(3.55, 0.6, -1.7),
+        labelOffset: new THREE.Vector3(0.2, 0.85, 0),
+        data: {
+          name: 'BIOS 晶片、CMOS 電池與 Debug LED',
+          badge: '開機與除錯',
+          desc: 'BIOS/UEFI 儲存開機自檢（POST）韌體；CR2032 電池負責維持系統時間與設定；4 顆 Debug LED（CPU/DRAM/VGA/BOOT）會在開機異常時亮燈指出故障點。',
+          specs: ['電池型號：CR2032 3V 鋰電池', '除錯燈號：紅燈＝異常、綠燈＝通過檢測'],
+          actions: [{ label: '🔄 重新執行 POST 自檢', fn: () => runPostSequence() }]
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 8. 後方 I/O 面板與音效電容區
+      // ---------------------------------------------------------
+      const ioGroup = new THREE.Group();
+      ioGroup.position.set(-4.05, 0.12, -0.2);
+      moboRoot.add(ioGroup);
+
+      const ioShield = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 1.05, 4.4),
+        registerMaterial(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.35 }), { heatWeight: 0.2 })
+      );
+      ioShield.position.set(0, 0.52, -0.5);
+      ioGroup.add(ioShield);
+
+      // 金色音效電容
+      const goldCapMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
+      for (let i = 0; i < 4; i++) {
+        const ac = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 10), goldCapMat);
+        ac.position.set(0.15, 0.16, 2.0 + i * 0.32);
+        ioGroup.add(ac);
+      }
+
+      registerInteractive('io', ioGroup, {
+        explodeOffset: new THREE.Vector3(-1.4, 0.8, 0),
+        camPos: new THREE.Vector3(-7.6, 4.0, 2.2),
+        camTarget: new THREE.Vector3(-4.05, 0.8, 0.3),
+        labelOffset: new THREE.Vector3(0, 1.4, -0.4),
+        data: {
+          name: '後方 I/O 面板與獨立音效區',
+          badge: '外部介面',
+          desc: '整合 USB-A/Type-C、HDMI、2.5G RJ45 網路孔與 3.5mm 音訊孔，下方搭配日系金色音效電容以降低類比音訊雜訊。',
+          specs: ['連接埠：USB 3.2 / HDMI / RJ45 / Audio', '音效設計：獨立隔離區域 + 金色濾波電容']
+        }
+      });
+
+      // ---------------------------------------------------------
+      // 9. PSU 電源供應器測試座（附實體可點擊開關與編織線材）
+      // ---------------------------------------------------------
+      const psuGroup = new THREE.Group();
+      psuGroup.position.set(7.2, 0.85, -0.6);
+      scene.add(psuGroup);
+
+      const psuBox = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 1.7, 3.2),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.45 })
+      );
+      psuGroup.add(psuBox);
+
+      // 紅色實體電源開關
+      psuSwitchMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.42, 0.32),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.6 })
+      );
+      psuSwitchMesh.position.set(0, 0.35, 1.62);
+      psuGroup.add(psuSwitchMesh);
+
+      // 24-Pin 編織電源線連至主機板
+      const cableCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.3, 0.1, 0.2),
+        new THREE.Vector3(-2.1, 0.5, 0.5),
+        new THREE.Vector3(-2.8, -0.25, 0.8)
+      ]);
+      const cableMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(cableCurve, 20, 0.14, 8, false),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
+      );
+      psuGroup.add(cableMesh);
+
+      registerInteractive('psu', psuGroup, {
+        explodeOffset: new THREE.Vector3(0, 0, 0),
+        camPos: new THREE.Vector3(9.5, 4.2, 4.4),
+        camTarget: new THREE.Vector3(7.2, 1.0, -0.6),
+        labelOffset: new THREE.Vector3(0, 1.5, 0),
+        data: {
+          name: '電源供應器 (PSU 850W)',
+          badge: '系統動力',
+          desc: '將市電交流電（AC）轉換為穩定的直流電（12V / 5V / 3.3V），透過 24-Pin ATX 與 8-Pin EPS 線材供應整張主機板運作。',
+          specs: ['額定瓦數：850W 80+ 金牌認證', '輸出電壓：+12V / +5V / +3.3V'],
+          actions: [{ label: '⏻ 切換電源開關', fn: () => togglePower() }]
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. 3D 動態資料匯流排與電流光點系統
+    // =========================================================================
+    const busSystem = []; // { id, curve, particles: [{ mesh, t, speed }], lineMat }
+
+    function buildDataBuses() {
+      const routes = [
+        {
+          id: 'power',
+          color: 0xfbbf24,
+          points: [
+            new THREE.Vector3(4.3, 0.22, -0.3),
+            new THREE.Vector3(2.2, 0.22, -2.8),
+            new THREE.Vector3(-2.2, 0.22, -2.6),
+            new THREE.Vector3(-2.2, 0.22, -1.0)
+          ]
+        },
+        {
+          id: 'ram',
+          color: 0x38bdf8,
+          points: [
+            new THREE.Vector3(-0.6, 0.24, -1.0),
+            new THREE.Vector3(0.7, 0.24, -1.0),
+            new THREE.Vector3(2.0, 0.24, -1.0)
+          ]
+        },
+        {
+          id: 'pcie',
+          color: 0xc084fc,
+          points: [
+            new THREE.Vector3(-0.6, 0.24, -1.0),
+            new THREE.Vector3(-0.6, 0.24, 0.78),
+            new THREE.Vector3(-0.6, 0.24, 1.95)
+          ]
+        },
+        {
+          id: 'dmi',
+          color: 0x2dd4bf,
+          points: [
+            new THREE.Vector3(-4.0, 0.24, 0.0),
+            new THREE.Vector3(-2.0, 0.24, 3.0),
+            new THREE.Vector3(2.55, 0.24, 2.0),
+            new THREE.Vector3(0.8, 0.24, 0.2),
+            new THREE.Vector3(-0.6, 0.24, -1.0)
+          ]
+        }
+      ];
+
+      routes.forEach(r => {
+        const curve = new THREE.CatmullRomCurve3(r.points);
+        const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.04, 6, false);
+        const lineMat = new THREE.MeshBasicMaterial({ color: r.color, transparent: true, opacity: 0.45 });
+        const lineMesh = new THREE.Mesh(tubeGeo, lineMat);
+        moboRoot.add(lineMesh);
+
+        const particles = [];
+        const pGeo = new THREE.SphereGeometry(0.11, 8, 8);
+        const pMat = new THREE.MeshBasicMaterial({ color: r.color });
+        for (let i = 0; i < 4; i++) {
+          const m = new THREE.Mesh(pGeo, pMat);
+          moboRoot.add(m);
+          particles.push({ mesh: m, t: i / 4 });
+        }
+        busSystem.push({ id: r.id, curve, particles, lineMat });
+      });
+    }
+
+    // =========================================================================
+    // 9. 建立 4 位 3D 互動角色（含幾何造型與點擊動作示範）
+    // =========================================================================
+    const characters = {};
+
+    function createStylizedCharacter({ id, name, role, pos, rotY, bodyColor, accentColor, isDrone = false, camPos, camTarget, desc, speech }) {
+      const group = new THREE.Group();
+      group.position.copy(pos);
+      group.rotation.y = rotY;
+
+      let rightArm = null;
+      let head = null;
+      let scanBeam = null;
+
+      if (isDrone) {
+        // 比特機器人 (Bit-Bot)
+        const sphere = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.2 })
+        );
+        group.add(sphere);
+
+        const visor = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.22, 0.25),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38bdf8, emissiveIntensity: 1.2 })
+        );
+        visor.position.set(0, 0.05, 0.48);
+        group.add(visor);
+
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.75, 0.05, 8, 24),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        group.add(ring);
+
+        // 掃描光束（預設隱藏）
+        scanBeam = new THREE.Mesh(
+          new THREE.ConeGeometry(1.5, 3.6, 16, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.0, side: THREE.DoubleSide })
+        );
+        scanBeam.position.y = -2.0;
+        group.add(scanBeam);
+      } else {
+        // 人形風格化角色
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.55, 1.5, 14),
+          new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.5 })
+        );
+        body.position.y = 0.85;
+        group.add(body);
+
+        head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 16, 16),
+          new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6 })
+        );
+        head.position.y = 1.98;
+        group.add(head);
+
+        // 眼睛
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        [-0.14, 0.14].forEach(ex => {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), eyeMat);
+          eye.position.set(ex, 0.05, 0.37);
+          head.add(eye);
+        });
+
+        // 右手臂（含配件）
+        rightArm = new THREE.Group();
+        rightArm.position.set(0.55, 1.35, 0);
+        const armMesh = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.12, 0.65, 6, 8),
+          new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.5 })
+        );
+        armMesh.position.y = -0.3;
+        rightArm.add(armMesh);
+        group.add(rightArm);
+
+        // 左手臂
+        const leftArm = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.12, 0.65, 6, 8),
+          new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.5 })
+        );
+        leftArm.position.set(-0.55, 1.05, 0);
+        group.add(leftArm);
+      }
+
+      scene.add(group);
+      characters[id] = { group, rightArm, head, scanBeam, isDrone, baseY: pos.y };
+
+      const performAction = () => {
+        playTone('click');
+        speakText(speech);
+        if (isDrone && scanBeam) {
+          gsap.killTweensOf(scanBeam.material);
+          gsap.fromTo(scanBeam.material, { opacity: 0.45 }, { opacity: 0, duration: 2.2, ease: 'power2.out' });
+        } else if (rightArm) {
+          gsap.killTweensOf(rightArm.rotation);
+          gsap.to(rightArm.rotation, { x: -1.4, duration: 0.35, yoyo: true, repeat: 3, ease: 'sine.inOut' });
+          if (head) gsap.to(head.rotation, { x: 0.25, duration: 0.3, yoyo: true, repeat: 1 });
+        }
+      };
+
+      registerInteractive(id, group, {
+        isChar: true,
+        camPos,
+        camTarget,
+        labelOffset: new THREE.Vector3(0, isDrone ? 1.0 : 2.7, 0),
+        data: {
+          name,
+          badge: role,
+          desc,
+          specs: ['互動狀態：可點擊進行動作示範與語音解說'],
+          actions: [{ label: '👋 角色動作示範與導覽', fn: performAction }]
+        }
+      });
+      characters[id].performAction = performAction;
+    }
+
+    function buildCharacters() {
+      createStylizedCharacter({
+        id: 'prof',
+        name: '陳教授',
+        role: '計算機結構教授',
+        pos: new THREE.Vector3(-7.4, 0, 3.2),
+        rotY: 0.7,
+        bodyColor: 0x1e3a8a,
+        accentColor: 0x3b82f6,
+        camPos: new THREE.Vector3(-4.2, 3.8, 7.6),
+        camTarget: new THREE.Vector3(-7.4, 1.6, 3.2),
+        desc: '主導計算機組織課程，擅長以馮紐曼架構說明主機板如何透過匯流排串聯 CPU、記憶體與周邊 I/O。',
+        speech: '大家好，我是陳教授。主機板就像電腦的神經系統，透過高速匯流排讓中央處理器、記憶體與周邊設備協同運作。'
+      });
+
+      createStylizedCharacter({
+        id: 'eng',
+        name: '林工程師',
+        role: '硬體研發工程師',
+        pos: new THREE.Vector3(-7.4, 0, -2.5),
+        rotY: 1.1,
+        bodyColor: 0x0f766e,
+        accentColor: 0x14b8a6,
+        camPos: new THREE.Vector3(-3.8, 3.8, 1.8),
+        camTarget: new THREE.Vector3(-7.4, 1.6, -2.5),
+        desc: '專精於主機板多相 VRM 降壓供電設計、PCIe 5.0 訊號完整性與高負載散熱調校。',
+        speech: '我是林工程師。當 CPU 進入高負載時，VRM 模組必須穩定降壓供電，建議開啟熱像儀觀察發熱分佈。'
+      });
+
+      createStylizedCharacter({
+        id: 'ta',
+        name: '小雅助教',
+        role: 'DIY 組裝與除錯助教',
+        pos: new THREE.Vector3(7.4, 0, 3.2),
+        rotY: -0.7,
+        bodyColor: 0x9d174d,
+        accentColor: 0xf472b6,
+        camPos: new THREE.Vector3(4.2, 3.8, 7.6),
+        camTarget: new THREE.Vector3(7.4, 1.6, 3.2),
+        desc: '負責實驗室實作指導，教你正確的防靜電手勢、DDR5 雙通道（A2/B2）插法，以及如何看懂 Debug LED 排錯。',
+        speech: '嗨！我是小雅助教。安裝兩支記憶體時記得優先插在 A2 和 B2 插槽，開機異常時可以觀察右上角的 Debug LED 喔！'
+      });
+
+      createStylizedCharacter({
+        id: 'bot',
+        name: '比特機器人 (Bit-Bot)',
+        role: '巡檢無人機',
+        pos: new THREE.Vector3(0, 5.2, -1.2),
+        rotY: 0,
+        isDrone: true,
+        camPos: new THREE.Vector3(2.8, 6.2, 3.8),
+        camTarget: new THREE.Vector3(0, 4.8, -1.2),
+        desc: '懸浮於主機板上方的智慧巡檢無人機，能即時掃描匯流排封包流速與各元件溫度狀態。',
+        speech: '嗶嗶！比特機器人掃描中，目前主機板匯流排與供電模組運作正常。'
+      });
+    }
+
+    // =========================================================================
+    // 10. 3D 空間互動熱點標籤建立與投影更新
+    // =========================================================================
+    const labelsLayer = document.getElementById('labels-layer');
+    const labelElements = {};
+
+    function buildHotspotLabels() {
+      Object.values(partRegistry).forEach(entry => {
+        const el = document.createElement('div');
+        el.className = `hotspot-label ${entry.isChar ? 'char-label' : ''}`;
+        el.innerHTML = `<span class="hotspot-dot"></span><span>${entry.data.name.split(' ')[0]}</span>`;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectObject(entry.id);
+        });
+        labelsLayer.appendChild(el);
+        labelElements[entry.id] = el;
+      });
+    }
+
+    const tempVec = new THREE.Vector3();
+    function updateHotspotLabels() {
+      if (!state.labelsVisible) {
+        labelsLayer.style.display = 'none';
+        return;
+      }
+      labelsLayer.style.display = 'block';
+      Object.values(partRegistry).forEach(entry => {
+        const el = labelElements[entry.id];
+        if (!el) return;
+        entry.group.getWorldPosition(tempVec);
+        tempVec.add(entry.labelOffset);
+        tempVec.project(camera);
+
+        if (tempVec.z > 1) {
+          el.style.display = 'none';
+        } else {
+          const x = (tempVec.x * 0.5 + 0.5) * window.innerWidth;
+          const y = (-tempVec.y * 0.5 + 0.5) * window.innerHeight;
+          el.style.display = 'flex';
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+        }
+      });
+    }
+
+    // =========================================================================
+    // 11. 鏡頭平順轉場、物件點選高亮與資訊卡片
+    // =========================================================================
+    function moveCamera(pos, target, duration = 1.0) {
+      gsap.to(camera.position, { x: pos.x, y: pos.y, z: pos.z, duration, ease: 'power2.inOut' });
+      gsap.to(controls.target, {
+        x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut',
+        onUpdate: () => controls.update()
+      });
+    }
+
+    function resetCamera() {
+      playTone('click');
+      state.selectedId = null;
+      document.getElementById('info-card').classList.add('hidden');
+      moveCamera(defaultCamPos, defaultTarget, 1.0);
+    }
+
+    function selectObject(id) {
+      const entry = partRegistry[id];
+      if (!entry) return;
+      state.selectedId = id;
+      playTone('click');
+
+      moveCamera(entry.camPos, entry.camTarget, 0.95);
+
+      // 若是角色則觸發動作與語音
+      if (entry.isChar && characters[id]?.performAction) {
+        characters[id].performAction();
+      } else {
+        speakText(`${entry.data.name}。${entry.data.desc}`);
+      }
+
+      // 更新檢視資訊卡片
+      const card = document.getElementById('info-card');
+      document.getElementById('info-badge').textContent = entry.data.badge;
+      document.getElementById('info-title').textContent = entry.data.name;
+      document.getElementById('info-desc').textContent = entry.data.desc;
+
+      const specsEl = document.getElementById('info-specs');
+      specsEl.innerHTML = entry.data.specs.map(s => `<div>• ${s}</div>`).join('');
+
+      const actionsEl = document.getElementById('info-actions');
+      actionsEl.innerHTML = '';
+      (entry.data.actions || []).forEach(act => {
+        const btn = document.createElement('button');
+        btn.className = 'glass-btn rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-200';
+        btn.textContent = act.label;
+        btn.addEventListener('click', act.fn);
+        actionsEl.appendChild(btn);
+      });
+
+      card.classList.remove('hidden');
+    }
+
+    // Raycaster 點擊與 Hover 偵測（排除拖曳誤觸）
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return; // 拖曳旋轉不觸發點擊
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, true);
+      if (hits.length > 0) {
+        const id = hits[0].object.userData.interactiveId;
+        if (id) selectObject(id);
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, true);
+      renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+    });
+
+    // =========================================================================
+    // 12. 互動實驗邏輯（電源、POST、記憶體、負載、熱像儀、拆解、X-Ray）
+    // =========================================================================
+    function updateDebugLeds() {
+      Object.values(debugLedMeshes).forEach(m => {
+        m.color.setHex(0x334155);
+        m.emissive.setHex(0x000000);
+      });
+      if (!state.powerOn) return;
+      if (state.postError) {
+        debugLedMeshes.DRAM.color.setHex(0xef4444);
+        debugLedMeshes.DRAM.emissive.setHex(0xef4444);
+      } else {
+        if (state.postStage >= 2) { debugLedMeshes.CPU.color.setHex(0x22c55e); debugLedMeshes.CPU.emissive.setHex(0x22c55e); }
+        if (state.postStage >= 3) { debugLedMeshes.DRAM.color.setHex(0x22c55e); debugLedMeshes.DRAM.emissive.setHex(0x22c55e); }
+        if (state.postStage >= 4) { debugLedMeshes.VGA.color.setHex(0x22c55e); debugLedMeshes.VGA.emissive.setHex(0x22c55e); }
+        if (state.postStage >= 5) { debugLedMeshes.BOOT.color.setHex(0x22c55e); debugLedMeshes.BOOT.emissive.setHex(0x22c55e); }
+      }
+    }
+
+    let postTimers = [];
+    function runPostSequence() {
+      postTimers.forEach(clearTimeout);
+      postTimers = [];
+      if (!state.powerOn) return;
+
+      state.postStage = 0;
+      state.postError = false;
+      updateDebugLeds();
+      updateStatusPill();
+
+      const steps = [1, 2, 3, 4, 5, 6];
+      steps.forEach((st, idx) => {
+        const t = setTimeout(() => {
+          if (!state.powerOn) return;
+          if (st === 3 && state.ramConfig === 'none') {
+            state.postStage = 3;
+            state.postError = true;
+            playTone('beep-err');
+            updateDebugLeds();
+            updateStatusPill();
+            return;
+          }
+          if (state.postError) return;
+          state.postStage = st;
+          if (st === 6) playTone('beep-ok');
+          updateDebugLeds();
+          updateStatusPill();
+        }, (idx + 1) * 350);
+        postTimers.push(t);
+      });
+    }
+
+    function updateStatusPill() {
+      const pill = document.getElementById('status-pill');
+      if (!state.powerOn) {
+        pill.textContent = '已關機';
+        pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-700 text-slate-300';
+      } else if (state.postError) {
+        pill.textContent = 'DRAM 異常';
+        pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/25 text-rose-300 border border-rose-500/50';
+      } else if (state.postStage < 6) {
+        pill.textContent = 'POST 自檢中...';
+        pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      } else {
+        pill.textContent = '系統運作中';
+        pill.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      }
+    }
+
+    function togglePower() {
+      state.powerOn = !state.powerOn;
+      const btn = document.getElementById('btn-power');
+      btn.textContent = state.powerOn ? '⏻ 關閉電源' : '⏻ 開啟電源';
+      btn.classList.toggle('active', state.powerOn);
+
+      if (psuSwitchMesh) {
+        gsap.to(psuSwitchMesh.rotation, { x: state.powerOn ? 0.25 : -0.25, duration: 0.2 });
+      }
+      if (state.powerOn) {
+        playTone('power-on');
+        runPostSequence();
+      } else {
+        playTone('power-off');
+        state.postStage = 0;
+        state.postError = false;
+        updateDebugLeds();
+        updateStatusPill();
+      }
+      recalcTelemetry();
+    }
+
+    function setRamConfig(mode) {
+      state.ramConfig = mode;
+      playTone('click');
+      document.querySelectorAll('.ram-btn').forEach(b => b.classList.toggle('active', b.dataset.ram === mode));
+      if (ramStickA2 && ramStickB2) {
+        ramStickA2.visible = (mode === 'dual' || mode === 'single');
+        ramStickB2.visible = (mode === 'dual');
+      }
+      recalcTelemetry();
+      if (state.powerOn) runPostSequence();
+    }
+
+    function recalcTelemetry() {
+      const ratio = (state.clockGHz - 1.8) / (5.6 - 1.8);
+      state.vcore = 0.88 + ratio * 0.52;
+      state.cpuTemp = state.powerOn ? (34 + ratio * 56) : 26;
+      state.vrmTemp = state.powerOn ? (33 + ratio * 48) : 26;
+      state.fanRPM = state.powerOn ? (850 + ratio * 2250) : 0;
+      state.memBandwidth = state.ramConfig === 'dual' ? (68 + ratio * 28) : (state.ramConfig === 'single' ? (34 + ratio * 14) : 0);
+      state.totalPowerW = state.powerOn ? (55 + ratio * 245) : 2;
+
+      document.getElementById('ui-clock-val').textContent = `${state.clockGHz.toFixed(1)} GHz`;
+      document.getElementById('ui-temp-val').textContent = `CPU ${Math.round(state.cpuTemp)}°C / ${Math.round(state.fanRPM)} RPM`;
+
+      if (fanGain && fanFilter) {
+        fanGain.gain.rampTo(state.powerOn && state.audioEnabled ? (0.008 + ratio * 0.025) : 0, 0.2);
+        fanFilter.frequency.rampTo(260 + ratio * 480, 0.2);
+      }
+      updateThermalVisuals();
+    }
+
+    function setLoadPreset(preset) {
+      state.loadPreset = preset;
+      const map = { idle: 1.8, office: 3.2, gaming: 4.8, stress: 5.6 };
+      state.clockGHz = map[preset] || 3.2;
+      document.getElementById('slider-clock').value = state.clockGHz;
+      document.querySelectorAll('.load-btn').forEach(b => b.classList.toggle('active', b.dataset.load === preset));
+      playTone('click');
+      recalcTelemetry();
+    }
+
+    function updateThermalVisuals() {
+      const heatNorm = Math.min(1, Math.max(0, (state.cpuTemp - 30) / 65));
+      thermalMaterials.forEach(item => {
+        if (state.thermalMode && state.powerOn) {
+          const h = Math.min(1, heatNorm * item.heatWeight * 1.15);
+          // 藍(冷) -> 綠 -> 黃 -> 紅(熱)
+          const color = new THREE.Color().setHSL((1 - h) * 0.65, 0.95, 0.45);
+          item.mat.color.copy(color);
+          if (item.mat.emissive) {
+            item.mat.emissive.copy(color);
+            item.mat.emissiveIntensity = 0.45;
+          }
+        } else {
+          item.mat.color.copy(item.origColor);
+          if (item.mat.emissive) {
+            item.mat.emissive.copy(item.origEmissive);
+            item.mat.emissiveIntensity = 0;
+          }
+        }
+      });
+    }
+
+    function toggleThermalMode() {
+      state.thermalMode = !state.thermalMode;
+      const btn = document.getElementById('btn-thermal');
+      btn.classList.toggle('active', state.thermalMode);
+      playTone('click');
+      updateThermalVisuals();
+    }
+
+    function toggleXrayMode() {
+      state.xrayMode = !state.xrayMode;
+      document.getElementById('btn-xray').classList.toggle('active', state.xrayMode);
+      playTone('click');
+      xrayMaterials.forEach(item => {
+        item.mat.transparent = state.xrayMode ? true : item.origTransparent;
+        item.mat.opacity = state.xrayMode ? 0.28 : item.origOpacity;
+        item.mat.needsUpdate = true;
+      });
+    }
+
+    function setExplodeRatio(val) {
+      state.explodeRatio = val / 100;
+      document.getElementById('ui-explode-val').textContent = `${Math.round(val)}%`;
+      document.getElementById('slider-explode').value = val;
+      Object.values(partRegistry).forEach(entry => {
+        if (entry.isChar || entry.id === 'psu') return;
+        const target = entry.basePos.clone().addScaledVector(entry.explodeOffset, state.explodeRatio);
+        entry.group.position.copy(target);
+      });
+    }
+
+    // 獨立零件拆裝動畫
+    function toggleCooler() {
+      state.partsOpen.cooler = !state.partsOpen.cooler;
+      playTone('click');
+      gsap.to(coolerGroup.position, { y: state.partsOpen.cooler ? 2.4 : 0.28, duration: 0.7, ease: 'power2.inOut' });
+    }
+    function toggleGpu() {
+      state.partsOpen.gpu = !state.partsOpen.gpu;
+      playTone('click');
+      gsap.to(gpuGroup.position, { y: state.partsOpen.gpu ? 2.6 : 1.1, duration: 0.7, ease: 'power2.inOut' });
+    }
+    function toggleM2Heatsink() {
+      state.partsOpen.m2Heatsink = !state.partsOpen.m2Heatsink;
+      playTone('click');
+      gsap.to(m2HeatsinkMesh.position, { y: state.partsOpen.m2Heatsink ? 0.95 : 0.16, duration: 0.6, ease: 'power2.inOut' });
+    }
+
+    // =========================================================================
+    // 13. 核心流程示範動畫（播放 / 暫停 / 重播）
+    // =========================================================================
+    const demoScripts = {
+      post: [
+        { target: 'psu', bus: 'power', text: '步驟 1/5：PSU 電源供應器送出 Power Good 訊號，12V 電流進入主機板。' },
+        { target: 'bios', bus: 'power', text: '步驟 2/5：UEFI/BIOS 晶片啟動 POST 開機自檢程序。' },
+        { target: 'cpu', bus: 'ram', text: '步驟 3/5：初始化 CPU 核心與 VRM 供電，準備存取記憶體。' },
+        { target: 'ram', bus: 'ram', text: '步驟 4/5：檢測 DDR5 雙通道記憶體，確認容量與時序正常。' },
+        { target: 'gpu', bus: 'pcie', text: '步驟 5/5：初始化 PCIe x16 獨立顯示卡並從 M.2 SSD 載入作業系統！' }
+      ],
+      game: [
+        { target: 'm2', bus: 'pcie', text: '步驟 1/4：從 M.2 NVMe 固態硬碟高速讀取遊戲貼圖與場景資料。' },
+        { target: 'cpu', bus: 'ram', text: '步驟 2/4：CPU 解壓縮資料並載入至 DDR5 雙通道記憶體暫存。' },
+        { target: 'ram', bus: 'ram', text: '步驟 3/4：記憶體持續以高頻寬提供遊戲邏輯與物理運算資料給 CPU。' },
+        { target: 'gpu', bus: 'pcie', text: '步驟 4/4：透過 PCIe 5.0 x16 傳送至獨立顯示卡進行 3D 光影渲染輸出！' }
+      ],
+      io: [
+        { target: 'io', bus: 'dmi', text: '步驟 1/3：使用者透過後方 I/O 的 USB 埠輸入鍵盤與滑鼠訊號。' },
+        { target: 'pch', bus: 'dmi', text: '步驟 2/3：晶片組 (PCH) 彙整周邊 I/O 訊號，透過 DMI 匯流排往上轉送。' },
+        { target: 'cpu', bus: 'dmi', text: '步驟 3/3：CPU 接收中斷請求並即時回應畫面與系統操作。' }
+      ]
+    };
+
+    function applyDemoStep() {
+      const list = demoScripts[state.demo.scriptKey];
+      const step = list[state.demo.stepIndex];
+      if (!step) return;
+
+      document.getElementById('demo-banner').classList.remove('hidden');
+      document.getElementById('demo-title').textContent = `示範動畫 (${state.demo.stepIndex + 1}/${list.length})`;
+      document.getElementById('demo-desc').textContent = step.text;
+
+      const entry = partRegistry[step.target];
+      if (entry) moveCamera(entry.camPos, entry.camTarget, 0.9);
+      playTone('pulse');
+      speakText(step.text);
+
+      // 高亮對應匯流排
+      busSystem.forEach(b => {
+        b.lineMat.opacity = (b.id === step.bus) ? 0.95 : 0.2;
+      });
+    }
+
+    function startDemo() {
+      state.demo.scriptKey = document.getElementById('select-demo').value;
+      if (!state.demo.playing) {
+        state.demo.playing = true;
+        state.demo.paused = false;
+        state.demo.stepIndex = 0;
+        state.demo.timer = 0;
+        applyDemoStep();
+      } else if (state.demo.paused) {
+        state.demo.paused = false;
+      }
+    }
+
+    function pauseDemo() {
+      if (state.demo.playing) state.demo.paused = true;
+    }
+
+    function replayDemo() {
+      state.demo.playing = true;
+      state.demo.paused = false;
+      state.demo.stepIndex = 0;
+      state.demo.timer = 0;
+      state.demo.scriptKey = document.getElementById('select-demo').value;
+      applyDemoStep();
+    }
+
+    // =========================================================================
+    // 14. 隨堂互動測驗 (5 題)
+    // =========================================================================
+    const quizData = [
+      {
+        q: '1. 主機板上負責將 12V 電壓精準降壓為 CPU 所需核心電壓（Vcore）的是哪個模組？',
+        opts: ['VRM 供電模組', 'CMOS 電池', '後方 I/O 面板', 'M.2 散熱片'],
+        ans: 0,
+        part: 'vrm',
+        exp: 'VRM（電壓調節模組）透過電感、MOSFET 與固態電容進行多相降壓，提供 CPU 穩定純淨的電流。'
+      },
+      {
+        q: '2. 當主機板共有 4 條記憶體插槽（A1/A2/B1/B2）時，安裝 2 支 DDR5 記憶體建議優先插在哪兩槽以啟用雙通道？',
+        opts: ['A1 與 A2', 'A2 與 B2', 'B1 與 B2', '任意兩槽皆可'],
+        ans: 1,
+        part: 'ram',
+        exp: '多數現代主機板採用 Daisy-Chain 走線，優先插在 A2 與 B2 可獲得最佳訊號穩定度並啟用雙通道頻寬。'
+      },
+      {
+        q: '3. 開機時若主機板右上角的「DRAM Debug LED」持續亮紅燈且無畫面，最可能的原因是什麼？',
+        opts: ['顯示卡風扇沒轉', '硬碟容量已滿', '記憶體未插妥或未安裝', '網路線未接'],
+        ans: 2,
+        part: 'bios',
+        exp: 'Debug LED 的 DRAM 燈號代表記憶體初始化失敗，請檢查記憶體是否確實插入或金手指是否氧化。'
+      },
+      {
+        q: '4. 獨立顯示卡（GPU）為了獲得最高傳輸頻寬，通常安裝在直連 CPU 的哪一種插槽？',
+        opts: ['SATA 插槽', 'PCIe x16 插槽', '24-Pin 電源座', 'USB 3.2 接頭'],
+        ans: 1,
+        part: 'gpu',
+        exp: '最靠近 CPU 的金屬強化 PCIe x16 插槽直連 CPU 通道，可提供最高的圖形與運算頻寬。'
+      },
+      {
+        q: '5. 負責管理 USB、SATA 與網路等周邊裝置，並透過 DMI 匯流排與 CPU 溝通的元件是？',
+        opts: ['晶片組 (Chipset / PCH)', '塔式散熱器', '電源供應器開關', 'CPU 頂蓋 IHS'],
+        ans: 0,
+        part: 'pch',
+        exp: '晶片組（PCH / 南橋）是主機板的周邊 I/O 樞紐，負責彙整各類裝置訊號並回傳 CPU。'
+      }
+    ];
+
+    function renderQuiz() {
+      const container = document.getElementById('quiz-content');
+      container.innerHTML = '';
+      quizData.forEach((item, idx) => {
+        const box = document.createElement('div');
+        box.className = 'bg-slate-900/70 rounded-xl p-3.5 border border-slate-700/60 space-y-2';
+        box.innerHTML = `
+          <div class="text-xs sm:text-sm font-bold text-white">${item.q}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5" id="q-opts-${idx}"></div>
+          <div id="q-fb-${idx}" class="hidden text-xs p-2 rounded-lg"></div>
+        `;
+        container.appendChild(box);
+
+        const optsDiv = box.querySelector(`#q-opts-${idx}`);
+        const fbDiv = box.querySelector(`#q-fb-${idx}`);
+        item.opts.forEach((optText, oIdx) => {
+          const btn = document.createElement('button');
+          btn.className = 'glass-btn rounded-lg px-2.5 py-2 text-left text-xs text-slate-200';
+          btn.textContent = optText;
+          btn.addEventListener('click', () => {
+            const correct = oIdx === item.ans;
+            playTone(correct ? 'beep-ok' : 'beep-err');
+            fbDiv.className = `text-xs p-2.5 rounded-lg space-y-1.5 ${correct ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-200 border border-rose-500/40'}`;
+            fbDiv.innerHTML = `
+              <div><strong>${correct ? '✅ 答對了！' : '❌ 再想想看：'}</strong>${item.exp}</div>
+              <button class="focus-part-btn glass-btn rounded px-2 py-1 text-[11px] text-sky-300">🔍 聚焦對應 3D 零件</button>
+            `;
+            fbDiv.classList.remove('hidden');
+            fbDiv.querySelector('.focus-part-btn').addEventListener('click', () => {
+              document.getElementById('quiz-modal').classList.add('hidden');
+              selectObject(item.part);
+            });
+          });
+          optsDiv.appendChild(btn);
+        });
+      });
+    }
+
+    // =========================================================================
+    // 15. UI 事件綁定
+    // =========================================================================
+    function bindUI() {
+      document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
+      document.getElementById('btn-close-info').addEventListener('click', () => {
+        document.getElementById('info-card').classList.add('hidden');
+      });
+      document.getElementById('btn-close-hint').addEventListener('click', () => {
+        document.getElementById('hint-bar').classList.add('hidden');
+      });
+
+      // 音效開關
+      document.getElementById('btn-audio').addEventListener('click', async () => {
+        state.audioEnabled = !state.audioEnabled;
+        if (state.audioEnabled) await initAudio();
+        document.getElementById('audio-icon').textContent = state.audioEnabled ? '🔊' : '🔇';
+        document.getElementById('btn-audio').classList.toggle('active', state.audioEnabled);
+        recalcTelemetry();
+        playTone('click');
+      });
+
+      // 語音開關
+      document.getElementById('btn-speech').addEventListener('click', () => {
+        state.speechEnabled = !state.speechEnabled;
+        document.getElementById('btn-speech').classList.toggle('active', state.speechEnabled);
+        if (!state.speechEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+        playTone('click');
+      });
+
+      // 標籤開關
+      document.getElementById('btn-labels').addEventListener('click', () => {
+        state.labelsVisible = !state.labelsVisible;
+        document.getElementById('btn-labels').classList.toggle('active', state.labelsVisible);
+        playTone('click');
+      });
+
+      // 實驗面板收合
+      const panel = document.getElementById('control-panel');
+      const togglePanel = () => {
+        panel.classList.toggle('translate-x-[120%]');
+        document.getElementById('btn-toggle-panel').classList.toggle('active', !panel.classList.contains('translate-x-[120%]'));
+      };
+      document.getElementById('btn-toggle-panel').addEventListener('click', togglePanel);
+      document.getElementById('btn-collapse-panel').addEventListener('click', togglePanel);
+      // 手機版預設收合面板避免遮擋 3D 畫面
+      if (window.innerWidth < 640) togglePanel();
+
+      // 實驗控制
+      document.getElementById('btn-power').addEventListener('click', togglePower);
+      document.getElementById('btn-repost').addEventListener('click', () => { playTone('click'); runPostSequence(); });
+      document.querySelectorAll('.ram-btn').forEach(btn => btn.addEventListener('click', () => setRamConfig(btn.dataset.ram)));
+      document.querySelectorAll('.load-btn').forEach(btn => btn.addEventListener('click', () => setLoadPreset(btn.dataset.load)));
+
+      document.getElementById('slider-clock').addEventListener('input', (e) => {
+        state.clockGHz = parseFloat(e.target.value);
+        document.querySelectorAll('.load-btn').forEach(b => b.classList.remove('active'));
+        recalcTelemetry();
+      });
+
+      document.getElementById('btn-thermal').addEventListener('click', toggleThermalMode);
+      document.getElementById('btn-xray').addEventListener('click', toggleXrayMode);
+
+      document.getElementById('slider-explode').addEventListener('input', (e) => setExplodeRatio(parseFloat(e.target.value)));
+      document.getElementById('btn-explode-toggle').addEventListener('click', () => {
+        playTone('click');
+        const target = state.explodeRatio > 0.5 ? 0 : 100;
+        const obj = { v: state.explodeRatio * 100 };
+        gsap.to(obj, { v: target, duration: 0.75, ease: 'power2.inOut', onUpdate: () => setExplodeRatio(obj.v) });
+      });
+
+      // 示範動畫按鈕
+      document.getElementById('btn-demo-play').addEventListener('click', startDemo);
+      document.getElementById('btn-demo-pause').addEventListener('click', pauseDemo);
+      document.getElementById('btn-demo-replay').addEventListener('click', replayDemo);
+      document.getElementById('banner-pause').addEventListener('click', pauseDemo);
+      document.getElementById('banner-replay').addEventListener('click', replayDemo);
+
+      // 隨堂測驗
+      document.getElementById('btn-quiz').addEventListener('click', () => {
+        playTone('click');
+        renderQuiz();
+        document.getElementById('quiz-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-quiz').addEventListener('click', () => {
+        document.getElementById('quiz-modal').classList.add('hidden');
+      });
+    }
+
+    // =========================================================================
+    // 16. 主動畫迴圈與視窗縮放
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let monitorAcc = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.1);
+      const elapsed = clock.elapsedTime;
+
+      controls.update();
+
+      // 風扇旋轉
+      if (state.powerOn) {
+        const spin = (state.fanRPM / 600) * dt * 5.0;
+        fanMeshes.forEach(f => {
+          f.mesh.rotation[f.axis] += spin;
+        });
+      }
+
+      // 比特機器人懸浮盤旋
+      if (characters.bot) {
+        characters.bot.group.position.y = characters.bot.baseY + Math.sin(elapsed * 2.2) * 0.25;
+        characters.bot.group.position.x = Math.sin(elapsed * 0.7) * 1.4;
+        characters.bot.group.rotation.y = Math.sin(elapsed * 0.5) * 0.6;
+      }
+
+      // 3D 匯流排光點流動
+      const speedMult = state.powerOn && !state.postError ? (0.2 + (state.clockGHz / 5.6) * 0.7) : 0;
+      busSystem.forEach(bus => {
+        bus.particles.forEach(p => {
+          p.mesh.visible = state.powerOn && (!state.postError || bus.id === 'power');
+          if (p.mesh.visible) {
+            p.t = (p.t + dt * speedMult) % 1;
+            bus.curve.getPointAt(p.t, p.mesh.position);
+          }
+        });
+      });
+
+      // 示範動畫計時推進
+      if (state.demo.playing && !state.demo.paused) {
+        state.demo.timer += dt;
+        if (state.demo.timer >= state.demo.stepDuration) {
+          state.demo.timer = 0;
+          const list = demoScripts[state.demo.scriptKey];
+          state.demo.stepIndex++;
+          if (state.demo.stepIndex >= list.length) {
+            state.demo.playing = false;
+            document.getElementById('demo-banner').classList.add('hidden');
+            busSystem.forEach(b => b.lineMat.opacity = 0.45);
+          } else {
+            applyDemoStep();
+          }
+        }
+      }
+
+      // 定時更新 3 座 3D 監控螢幕 (約 10 FPS 兼顧效能與流暢度)
+      monitorAcc += dt;
+      if (monitorAcc >= 0.1) {
+        monitorAcc = 0;
+        telemetryHistory.shift();
+        telemetryHistory.push(state.cpuTemp + (Math.random() - 0.5) * 1.6);
+        updateMonitorsCanvas();
+      }
+
+      updateHotspotLabels();
+      renderer.render(scene, camera);
+    }
+
+    let _resizeRaf = 0;
+    function onViewportResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    // RWD：以 rAF 節流縮放事件，並處理手機轉向
+    window.addEventListener('resize', () => { cancelAnimationFrame(_resizeRaf); _resizeRaf = requestAnimationFrame(onViewportResize); });
+    window.addEventListener('orientationchange', () => setTimeout(onViewportResize, 250));
+
+    // =========================================================================
+    // 17. 啟動應用程式
+    // =========================================================================
+    window.onload = function () {
+      buildLabEnvironment();
+      buildMonitors();
+      buildMotherboard();
+      buildDataBuses();
+      buildCharacters();
+      buildHotspotLabels();
+      bindUI();
+      recalcTelemetry();
+      updateDebugLeds();
+      updateStatusPill();
+      updateMonitorsCanvas();
+      animate();
+      const loader = document.getElementById('loading-screen');
+      if (loader) { loader.style.opacity = '0'; setTimeout(() => loader.remove(), 500); }
+    };
+  </script>
+</body>
+</html>

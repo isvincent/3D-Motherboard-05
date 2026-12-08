@@ -1,0 +1,111 @@
+/* =========================================================================
+   RWD / PWA 增強樣式（覆蓋原始內嵌樣式，不需修改 Tailwind 類別）
+   ========================================================================= */
+:root {
+  --sa-top: env(safe-area-inset-top, 0px);
+  --sa-right: env(safe-area-inset-right, 0px);
+  --sa-bottom: env(safe-area-inset-bottom, 0px);
+  --sa-left: env(safe-area-inset-left, 0px);
+}
+
+html, body {
+  height: 100%;
+  height: 100dvh;
+  overscroll-behavior: none;          /* 防止手機下拉重新整理干擾 3D 拖曳 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+#canvas-container canvas { display: block; touch-action: none; }
+
+/* 鍵盤操作焦點可見（無障礙） */
+button:focus-visible, input:focus-visible, select:focus-visible, label:focus-within {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* 觸控裝置：放大可點擊區域 */
+@media (pointer: coarse) {
+  header button { min-height: 40px; min-width: 40px; justify-content: center; }
+  input[type="range"] { min-height: 28px; }
+}
+
+/* 減少動態效果偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* noscript 提示 */
+.noscript-msg {
+  position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  padding: 24px; text-align: center; background: #0b1120; color: #e2e8f0; font-size: 16px;
+}
+
+/* PWA：安裝按鈕 */
+.pwa-install-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 12px; border-radius: 12px; cursor: pointer;
+  font: 600 12px/1 'Noto Sans TC', sans-serif; color: #ecfeff;
+  background: linear-gradient(135deg, rgba(14,165,233,.85), rgba(16,185,129,.85));
+  border: 1px solid rgba(125,211,252,.6); box-shadow: 0 6px 18px rgba(0,0,0,.4);
+}
+.pwa-install-btn:hover { filter: brightness(1.12); }
+.pwa-install-btn[hidden] { display: none; }
+
+/* PWA：狀態提示（離線 / 更新 / iOS 安裝說明） */
+.pwa-toast {
+  position: fixed; left: 50%; z-index: 9998;
+  bottom: calc(var(--sa-bottom) + 96px);
+  transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+  max-width: min(92vw, 460px); padding: 10px 14px; border-radius: 14px;
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(15, 23, 42, .96); color: #e0f2fe; font-size: 13px; line-height: 1.5;
+  border: 1px solid rgba(56, 189, 248, .5); box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  transition: opacity .25s ease, transform .25s ease;
+}
+.pwa-toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.pwa-toast button {
+  flex-shrink: 0; padding: 4px 10px; border-radius: 8px; cursor: pointer;
+  background: #0ea5e9; color: #fff; border: 0; font-weight: 700; font-size: 12px;
+}
+.pwa-toast .pwa-toast-close { background: transparent; color: #94a3b8; padding: 4px 6px; }
+
+/* 以 standalone (已安裝 App) 模式開啟時隱藏安裝鈕 */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  .pwa-install-btn { display: none !important; }
+}
+
+/* ---------- 03 專屬 RWD ---------- */
+header.fixed { top: max(.75rem, var(--sa-top)); left: max(.75rem, var(--sa-left)); right: max(.75rem, var(--sa-right)); }
+#control-panel { right: max(.75rem, var(--sa-right)); bottom: max(.75rem, var(--sa-bottom)); }
+#info-card { left: max(.75rem, var(--sa-left)); bottom: max(1rem, var(--sa-bottom)); }
+#demo-banner { bottom: max(1rem, var(--sa-bottom)); }
+
+@media (max-width: 639px) {
+  /* 頂部按鈕在手機上可能換行，面板與提示往下移 */
+  #control-panel { top: calc(var(--header-bottom, 6.5rem) + .5rem); }
+  #hint-bar { top: calc(var(--header-bottom, 6.5rem) + .5rem); }
+  header h1 { font-size: 13px; }
+  #btn-reset-cam { white-space: nowrap; }
+  /* 示範橫幅移到上方，避免與底部資訊卡重疊 */
+  #demo-banner { top: calc(var(--header-bottom, 6.5rem) + .5rem); bottom: auto; }
+  #info-card { max-height: 45vh; }
+}
+
+/* 平板：資訊卡在左、面板在右，避免互蓋 */
+@media (min-width: 640px) and (max-width: 1023px) {
+  #info-card { width: min(24rem, calc(100vw - 22.5rem)); }
+  #demo-banner { left: calc(50% - 10rem); max-width: calc(100vw - 23rem); }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  #hint-bar { display: none !important; }
+  #control-panel { top: 3.75rem; }
+  #info-card { max-height: calc(100dvh - 5rem); }
+  #quiz-modal > div { max-height: 94dvh; }
+}
